@@ -1,4 +1,4 @@
 # Contracts
 
 - Standalone product package (Gumroad + GitHub)
-- No NATS/Paperclip dependency
+- No external orchestration or message-bus dependency
