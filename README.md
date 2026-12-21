@@ -44,5 +44,5 @@ npm run dev
 MIT
 
 ## Aspen Grove
-Standalone product package (**MIT**). Meta mesh: [aspen-grove](https://github.com/AbsolutionAI/aspen-grove).  
+Standalone product package (**MIT**).  
 Third-party: `THIRD_PARTY.md`. Run `make smoke`.

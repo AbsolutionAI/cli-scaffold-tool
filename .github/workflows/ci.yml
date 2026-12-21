@@ -6,3 +6,66 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make smoke
+  build-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run build
+      # Scaffolds every frontend x backend x db combination and checks the
+      # generated .env.example, prisma schema and docker-compose.yml (REQ-CLI-003).
+      - run: npm test
+  generated-api:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        backend: [express, fastify]
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: scaffold
+        run: node bin/create-turbo-stack.js /tmp/gen --yes --frontend react --backend ${{ matrix.backend }} --db ${{ matrix.db }}
+      - name: generated API config tests (no install needed)
+        run: node --test /tmp/gen/apps/api/tests/*.test.js
+      - name: install, test and build the generated project
+        working-directory: /tmp/gen
+        run: |
+          cp .env.example .env
+          npm install
+          npm test
+          npm run build
+      - name: prisma db push against the generated DATABASE_URL
+        working-directory: /tmp/gen
+        run: npm run db:push
+      - name: generated docker-compose.yml has no hardcoded JWT secret
+        run: |
+          cat /tmp/gen/docker-compose.yml
+          ! grep -q 'docker-secret' /tmp/gen/docker-compose.yml
+          if [ "${{ matrix.db }}" = postgres ]; then
+            grep -q 'image: postgres:16-alpine' /tmp/gen/docker-compose.yml
+            grep -q '@db:5432/app' /tmp/gen/docker-compose.yml
+            grep -q '^DATABASE_URL=postgresql://app:app@localhost:5432/app$' /tmp/gen/.env.example
+          fi
